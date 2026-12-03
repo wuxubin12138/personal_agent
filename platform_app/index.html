@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#173e39">
+  <title>个人 Agent · 工作台</title>
+  <link rel="stylesheet" href="/assets/workspace.css">
+  <script src="/assets/workspace.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="rail" id="rail" aria-label="会话侧栏">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true"><span></span></span>
+        <span>个人 Agent</span>
+      </div>
+      <button class="new-session" id="new-session" type="button" disabled>
+        <span class="button-symbol" aria-hidden="true">＋</span><span>新建会话</span>
+      </button>
+      <section class="session-area" aria-labelledby="session-list-title">
+        <h2 id="session-list-title">最近会话</h2>
+        <nav id="sessions" aria-label="历史会话"></nav>
+        <p class="rail-empty" id="session-note">正在加载…</p>
+      </section>
+      <div class="rail-footer">
+        <button class="settings-launch" id="open-settings" type="button" aria-haspopup="dialog">
+          <span class="settings-symbol" aria-hidden="true">⚙</span>
+          <span>模型设置<small id="footer-mode">正在读取</small></span>
+          <span class="chevron" aria-hidden="true">›</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="workspace" aria-labelledby="session-title">
+      <header class="topbar">
+        <button class="menu-button" id="toggle-rail" type="button" aria-expanded="false" aria-controls="rail">
+          <span aria-hidden="true">☰</span><span class="sr-only">展开会话</span>
+        </button>
+        <div class="view-title">
+          <p>工作台</p>
+          <h1 id="session-title">新会话</h1>
+        </div>
+        <span class="mode-pill" id="mode-pill"><span class="mode-dot" aria-hidden="true"></span><span id="mode-label">正在连接</span></span>
+      </header>
+
+      <div class="conversation" id="conversation">
+        <section class="welcome content-width" id="welcome" aria-labelledby="welcome-title">
+          <h2 id="welcome-title">今天要做什么？</h2>
+          <p>发送指令，查看 Agent 回复和需要你确认的操作。</p>
+          <div class="starters" aria-label="示例任务">
+            <button class="starter" type="button" data-prompt="请计算 (24+6)/3" disabled>
+              <span class="starter-icon calculator-icon" aria-hidden="true">＋</span>
+              <span>计算表达式<small>试试 (24+6) ÷ 3</small></span><span class="starter-arrow" aria-hidden="true">↗</span>
+            </button>
+            <button class="starter" type="button" data-prompt="打开百度" disabled>
+              <span class="starter-icon browser-icon" aria-hidden="true">↗</span>
+              <span>打开百度<small>体验一次浏览器审批</small></span><span class="starter-arrow" aria-hidden="true">↗</span>
+            </button>
+          </div>
+        </section>
+        <div class="conversation-content content-width">
+          <ol class="messages" id="messages" aria-label="对话记录" aria-live="polite" aria-relevant="additions" hidden></ol>
+          <p class="activity" id="activity" hidden><span aria-hidden="true"></span>Agent 正在处理…</p>
+          <section class="approval-card" id="approval-panel" aria-labelledby="approval-title" hidden>
+            <span class="approval-icon" aria-hidden="true">↗</span>
+            <div>
+              <h2 id="approval-title">确认打开网页</h2>
+              <p id="approval-prompt"></p>
+              <p id="approval-description"></p>
+              <p class="approval-target" id="approval-target"></p>
+              <fieldset class="approval-controls" id="approval-controls" disabled>
+                <legend class="sr-only">是否允许这一次操作</legend>
+                <button class="button button-outline" id="reject" type="button">拒绝</button>
+                <button class="button button-confirm" id="approve" type="button">批准打开</button>
+              </fieldset>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <div class="composer-area">
+        <div class="content-width">
+          <p class="status-line" id="answer" role="status"></p>
+          <form class="composer" id="chat" autocomplete="off">
+            <label class="sr-only" for="prompt">给 Agent 的指令</label>
+            <textarea id="prompt" rows="2" placeholder="给 Agent 发送指令…" aria-describedby="composer-hint" required disabled></textarea>
+            <div class="composer-footer">
+              <span id="composer-hint">Enter 发送 · Shift + Enter 换行</span>
+              <button class="button button-solid" id="send" type="submit" disabled>发送 <span aria-hidden="true">↑</span></button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <dialog class="settings-dialog" id="settings-dialog" aria-labelledby="settings-title">
+    <form id="model-settings" autocomplete="off">
+      <div class="dialog-heading">
+        <div><h2 id="settings-title">模型设置</h2><p id="model-mode" role="status">正在读取运行模式…</p></div>
+        <button class="close-button" id="close-settings" type="button" aria-label="关闭模型设置">×</button>
+      </div>
+      <fieldset class="settings-fields" id="model-fields" disabled>
+        <legend class="sr-only">模型连接</legend>
+        <div class="field"><label for="mode">运行模式</label>
+          <select id="mode" aria-describedby="mode-help"><option value="offline">离线演示</option><option value="live">兼容 API</option></select>
+          <p class="field-hint" id="mode-help">使用兼容 API 时，当前会话的近期对话会发送给你配置的模型服务。</p>
+        </div>
+        <div class="field"><label for="base-url">API 基础地址</label>
+          <input id="base-url" type="url" placeholder="http://127.0.0.1:11434/v1" spellcheck="false">
+        </div>
+        <div class="field"><label for="model-id">模型 ID</label>
+          <input id="model-id" placeholder="例如 qwen3:4b" spellcheck="false">
+        </div>
+        <div class="field"><div class="field-heading"><label for="api-key">API Key</label><span class="key-status" id="key-status"></span></div>
+          <input id="api-key" type="password" autocomplete="new-password" aria-describedby="key-help">
+          <p class="field-hint" id="key-help">密钥保存在服务端内存。同一基础地址下留空可沿用当前密钥。</p>
+          <p class="field-hint" id="clear-key-row" hidden><label><input id="clear-key" type="checkbox"> 清除当前密钥</label></p>
+        </div>
+        <div class="dialog-actions"><button class="button button-solid" type="submit">保存模型设置</button></div>
+      </fieldset>
+      <p class="status-line settings-feedback" id="model-feedback" role="status"></p>
+    </form>
+  </dialog>
+</body>
+</html>

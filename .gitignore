@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+.venv/
+.agent_runtime/
+.agent-course/
+.env
+/.idea/
+/stage00/my_practice.py
+/docs/本地Agent-教程与源码.zip
