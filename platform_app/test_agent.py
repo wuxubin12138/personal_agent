@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from platform_app.__main__ import main
-from platform_app.agent import create_agent
+from platform_app.backend.agent import create_agent
 from runtime_core import ScriptedModel, ToolCall, Turn
 
 

@@ -39,6 +39,28 @@ const keyStatus = document.querySelector("#key-status");
 const clearKey = document.querySelector("#clear-key");
 const clearKeyRow = document.querySelector("#clear-key-row");
 const modelFeedback = document.querySelector("#model-feedback");
+const mcpButton = document.querySelector("#list-mcp");
+const mcpDialog = document.querySelector("#mcp-dialog");
+const closeMcp = document.querySelector("#close-mcp");
+const mcpForm = document.querySelector("#mcp-form");
+const mcpFields = document.querySelector("#mcp-fields");
+const mcpAlias = document.querySelector("#mcp-alias");
+const mcpModule = document.querySelector("#mcp-module");
+const mcpServer = document.querySelector("#mcp-server");
+const inspectMcp = document.querySelector("#inspect-mcp");
+const mcpTools = document.querySelector("#mcp-tools");
+const mcpFeedback = document.querySelector("#mcp-feedback");
+const skillsButton = document.querySelector("#open-skills");
+const skillsDialog = document.querySelector("#skills-dialog");
+const closeSkills = document.querySelector("#close-skills");
+const skillList = document.querySelector("#skill-list");
+const skillsFeedback = document.querySelector("#skills-feedback");
+const skillForm = document.querySelector("#skill-form");
+const skillFields = document.querySelector("#skill-fields");
+const skillName = document.querySelector("#skill-name");
+const skillDescription = document.querySelector("#skill-description");
+const skillHeading = document.querySelector("#skill-heading");
+const skillInstructions = document.querySelector("#skill-instructions");
 const sessionKey = "agent-session-id";
 let sessionId = "";
 let sessionTitles = new Map();
@@ -46,6 +68,8 @@ const drafts = new Map();
 let pendingApproval = null;
 let modelReady = false;
 let busy = false;
+let mcpReady = false;
+let skillsReady = false;
 
 function appendMessage(role, text) {
   const item = document.createElement("li");
@@ -183,6 +207,13 @@ function syncControls() {
   newSession.disabled = busy;
   openSettings.disabled = busy;
   closeSettings.disabled = busy;
+  mcpButton.disabled = closeMcp.disabled = busy;
+  skillsButton.disabled = closeSkills.disabled = busy;
+  mcpFields.disabled = busy || !mcpReady;
+  mcpServer.disabled = busy || !mcpReady || !mcpServer.options.length;
+  inspectMcp.disabled = mcpServer.disabled;
+  skillFields.disabled = busy || !skillsReady;
+  for (const button of skillList.querySelectorAll("button")) button.disabled = busy || !skillsReady || Boolean(pendingApproval);
   prompt.disabled = busy;
   send.disabled = busy || !sessionId || Boolean(pendingApproval);
   modelFields.disabled = busy || !modelReady;
@@ -258,7 +289,7 @@ settingsDialog.addEventListener("close", () => {
 });
 toggleRail.addEventListener("click", () => setRail(toggleRail.getAttribute("aria-expanded") !== "true"));
 document.addEventListener("keydown", event => {
-  if (event.key === "Escape" && !settingsDialog.open && shell.dataset.railOpen === "true") {
+  if (event.key === "Escape" && !document.querySelector("dialog[open]") && shell.dataset.railOpen === "true") {
     setRail(false);
     toggleRail.focus();
   }
@@ -382,5 +413,136 @@ form.addEventListener("submit", async (event) => {
   else prompt.focus();
 });
 
+function bindExtensionDialog(launch, dialog, close, load, feedback) {
+  launch.addEventListener("click", () => {
+    if (busy) return;
+    setRail(false);
+    dialog.showModal();
+    runAction(load, feedback);
+  });
+  close.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
+  dialog.addEventListener("close", () => {
+    if (document.activeElement === prompt) return;
+    if (toggleRail.offsetWidth) toggleRail.focus();
+    else launch.focus();
+  });
+}
+
+function showMcpServers(servers, preferred = mcpServer.value) {
+  mcpServer.replaceChildren(...servers.map(server => new Option(server, server)));
+  if (servers.includes(preferred)) mcpServer.value = preferred;
+  mcpTools.replaceChildren();
+  mcpTools.hidden = true;
+}
+
+async function loadMcpServers() {
+  mcpReady = false;
+  const { servers } = await api("/api/mcp/servers");
+  showMcpServers(servers);
+  mcpReady = true;
+  return servers.length ? "选择服务后查看工具。" : "暂无已注册服务。";
+}
+
+mcpForm.addEventListener("submit", event => {
+  event.preventDefault();
+  if (busy || !mcpReady) return;
+  const name = mcpAlias.value.trim();
+  if (!name) return;
+  runAction(async () => {
+    const { servers } = await api("/api/mcp/servers", { name, module: mcpModule.value });
+    showMcpServers(servers, name);
+    mcpAlias.value = "";
+    return `已注册 ${name}。点击查看工具确认可用列表。`;
+  }, mcpFeedback);
+});
+
+mcpServer.addEventListener("change", () => {
+  mcpTools.replaceChildren();
+  mcpTools.hidden = true;
+  setStatus(mcpFeedback, "选择服务后查看工具。");
+});
+
+inspectMcp.addEventListener("click", () => {
+  if (busy || !mcpServer.value) return;
+  runAction(async () => {
+    mcpTools.replaceChildren();
+    mcpTools.hidden = true;
+    const { server, tools } = await api("/api/mcp/tools", { server: mcpServer.value });
+    for (const name of tools) {
+      const item = document.createElement("li");
+      item.textContent = name;
+      mcpTools.append(item);
+    }
+    mcpTools.hidden = !tools.length;
+    return tools.length ? `${server} 提供 ${tools.length} 个工具。` : `${server} 没有可用工具。`;
+  }, mcpFeedback);
+});
+
+async function fillSkill(name) {
+  if (busy || pendingApproval) return;
+  if (!sessionId) await runAction(createSession, skillsFeedback);
+  if (!sessionId) return;
+  skillsDialog.close();
+  const command = `/skill ${name} `;
+  const draft = prompt.value.trim().replace(/^\/skill\s+[a-z0-9-]+(?:\s+|$)/, "");
+  const example = name === "inventory-report" ? '[["笔记本", 7], ["铅笔", 2]]' : "";
+  prompt.value = command + (draft || example);
+  prompt.focus();
+  prompt.setSelectionRange(command.length, prompt.value.length);
+}
+
+function showSkills(skills) {
+  skillList.replaceChildren();
+  for (const { name, description, tool } of skills) {
+    const item = document.createElement("li");
+    const title = document.createElement("h3");
+    const details = document.createElement("p");
+    const toolName = document.createElement("p");
+    const code = document.createElement("code");
+    const use = document.createElement("button");
+    item.className = "skill-card";
+    title.textContent = name;
+    details.textContent = description;
+    code.textContent = tool;
+    code.className = "skill-tool";
+    toolName.append("工具 ", code);
+    use.type = "button";
+    use.className = "button button-secondary";
+    use.dataset.skillName = name;
+    use.textContent = "填入指令";
+    use.setAttribute("aria-label", `填入指令 ${name}`);
+    use.addEventListener("click", () => fillSkill(name));
+    item.append(title, details, toolName, use);
+    skillList.append(item);
+  }
+}
+
+async function loadSkills() {
+  skillsReady = false;
+  const { skills } = await api("/api/skills");
+  showSkills(skills);
+  skillsReady = true;
+  if (pendingApproval) return "请先处理当前会话的审批，或切换会话后使用技能。";
+  return skills.length ? "" : "暂无技能。";
+}
+
+skillForm.addEventListener("submit", event => {
+  event.preventDefault();
+  if (busy || !skillsReady) return;
+  const name = skillName.value.trim();
+  const description = skillDescription.value.trim();
+  const heading = skillHeading.value.trim();
+  const instructions = skillInstructions.value.trim();
+  runAction(async () => {
+    const { skills } = await api("/api/skills", { name, description, heading, instructions });
+    showSkills(skills);
+    skillForm.reset();
+    return `已保存 ${name}。`;
+  }, skillsFeedback);
+});
+
+bindExtensionDialog(mcpButton, mcpDialog, closeMcp, loadMcpServers, mcpFeedback);
+bindExtensionDialog(skillsButton, skillsDialog, closeSkills, loadSkills, skillsFeedback);
 runAction(() => loadSessions(readSavedSession()));
 loadModel().finally(syncControls);

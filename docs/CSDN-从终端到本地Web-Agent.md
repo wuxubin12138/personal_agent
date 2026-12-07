@@ -48,7 +48,7 @@ py -3.12 -m venv .venv
 Agent > 结果是 7。
 ```
 
-`platform_app/agent.py` 里的 `Tool` 把模型看到的 `calculate` 名称、参数定义和 Python 函数关联起来。`runtime_core.py` 里的 `Harness.run()` 接收工具提议，通过 `execute()` 查找工具和校验参数，再把执行结果放进 `role: "tool"` 的消息。工具结果里的 `tool_call_id` 对应原请求的 `id`。第二轮模型读取这个结果后才生成最终文本。 [OpenAI Function Calling](https://platform.openai.com/docs/guides/function-calling)
+`platform_app/backend/agent.py` 里的 `Tool` 把模型看到的 `calculate` 名称、参数定义和 Python 函数关联起来。`runtime_core.py` 里的 `Harness.run()` 接收工具提议，通过 `execute()` 查找工具和校验参数，再把执行结果放进 `role: "tool"` 的消息。工具结果里的 `tool_call_id` 对应原请求的 `id`。第二轮模型读取这个结果后才生成最终文本。 [OpenAI Function Calling](https://platform.openai.com/docs/guides/function-calling)
 
 ```python
 # Harness 已把模型的 assistant 消息加入 messages。
@@ -95,7 +95,7 @@ $env:AGENT_MODEL = 'qwen3:4b'
 
 ## 第 3 课 · 让 Airlock 决定能否执行
 
-权限检查放在 `Harness` 的分派入口。`platform_app/airlock.py` 先读取策略，再在允许时调用工具执行函数。无论是否开 `--trace`，都先走这里。
+权限检查放在 `Harness` 的分派入口。`platform_app/backend/airlock.py` 先读取策略，再在允许时调用工具执行函数。无论是否开 `--trace`，都先走这里。
 
 | 策略 | 行为 | 本课验证 |
 | --- | --- | --- |
@@ -114,7 +114,7 @@ $env:AGENT_MODEL = 'qwen3:4b'
 
 ## 第 4 课 · 把便笺工具放进独立子进程
 
-`platform_app/worker.py` 从标准输入读一段文字，写入相对路径 `note.txt`，再读回并打印。启动时，`process_runner.py` 为每次调用创建一个临时目录，用 `cwd` 指定子进程的工作目录，限制环境变量继承并设置超时。宿主从标准输出拿回结果，随后退出临时目录上下文。
+`platform_app/backend/worker.py` 从标准输入读一段文字，写入相对路径 `note.txt`，再读回并打印。启动时，`platform_app/backend/process_runner.py` 为每次调用创建一个临时目录，用 `cwd` 指定子进程的工作目录，限制环境变量继承并设置超时。宿主从标准输出拿回结果，随后退出临时目录上下文。
 
 ```powershell
 .\.venv\Scripts\python.exe -X utf8 -m platform_app.process_runner
@@ -132,12 +132,12 @@ $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
 ## 第 5 课 · 给同一个文件工具换容器执行器
 
-先让 `create_agent()` 接收一个可替换的 `note_runner`，`write_note` 的 `handler` 绑定这个参数。传入替身函数做了一次测试，看到 Airlock 放行后确实调用了替身。接下来才把原来的 `worker.py` 打进 Docker 镜像。
+先让 `create_agent()` 接收一个可替换的 `note_runner`，`write_note` 的 `handler` 绑定这个参数。传入替身函数做了一次测试，看到 Airlock 放行后确实调用了替身。接下来才把原来的 `platform_app/backend/worker.py` 打进 Docker 镜像。
 
 ```dockerfile
 FROM python:3.12-slim
 WORKDIR /work
-COPY worker.py /lesson/worker.py
+COPY backend/worker.py /lesson/worker.py
 USER 65534:65534
 ENTRYPOINT ["python", "-I", "-X", "utf8", "/lesson/worker.py"]
 ```
@@ -147,7 +147,7 @@ docker build -t personal-agent-lesson-worker:local -f platform_app/Dockerfile pl
 .\.venv\Scripts\python.exe -X utf8 -m platform_app --trace --container
 ```
 
-输入 `记录 容器执行成功` 后，终端实际出现了 `[执行器] Docker / runc`，Agent 读回了中文便笺。`container_runner.py` 用 `docker create` 创建容器，再用 `docker start -ai` 接通标准输入输出。它设置了禁用外网、只读根文件系统和 16 MiB 的 `/work` 临时挂载。`--rm` 负责正常退出时回收，异常路径也会按本次生成的名称尝试清理。
+输入 `记录 容器执行成功` 后，终端实际出现了 `[执行器] Docker / runc`，Agent 读回了中文便笺。`platform_app/backend/container_runner.py` 用 `docker create` 创建容器，再用 `docker start -ai` 接通标准输入输出。它设置了禁用外网、只读根文件系统和 16 MiB 的 `/work` 临时挂载。`--rm` 负责正常退出时回收，异常路径也会按本次生成的名称尝试清理。
 
 这一课最能说明问题的是对照实验。用同一个镜像和同一份代码，有 `/work` 的 `tmpfs` 时便笺写入成功。去掉挂载后，同一个写入得到 `Read-only file system`。容器回收也通过 Docker 查询验证。实际用的是 Docker Desktop 的 Linux `runc`，它使用 Linux 内核提供的隔离能力。gVisor 的 `runsc` 实机验证仍需一个注册了该运行时的 Linux 环境。 [Docker 运行参数](https://docs.docker.com/reference/cli/docker/container/run/) · [gVisor 安装文档](https://gvisor.dev/docs/user_guide/install/)
 
@@ -158,7 +158,7 @@ docker build -t personal-agent-lesson-worker:local -f platform_app/Dockerfile pl
 
 ## 第 6 课 · 把终端入口接成网页和会话
 
-我先用 PowerShell 请求 `POST /api/chat` 拿到「结果是 7」，再做 HTML 输入框。浏览器从同一个地址加载 `index.html`，点「发送」用 `fetch()` 调用此前已经跑通的接口。后端依然调用 `create_agent()`。
+我先用 PowerShell 请求 `POST /api/chat` 拿到「结果是 7」，再做 HTML 输入框。浏览器从同一个地址加载 `platform_app/frontend/index.html`，点「发送」用 `fetch()` 调用此前已经跑通的接口。后端依然调用 `create_agent()`。
 
 ```javascript
 const response = await fetch("/api/chat", {
@@ -168,7 +168,7 @@ const response = await fetch("/api/chat", {
 });
 ```
 
-只在页面上追加消息时，刷新会清空。下一步用 `session_store.py` 把记录写进 `.agent-course/chat.sqlite3`。`sessions` 表存会话 ID，`turns` 表存带会话 ID 的问题和回答。服务按 `session_id` 查历史，网页的本地存储仅记住选中的 ID。聊天记录来自 SQLite。
+只在页面上追加消息时，刷新会清空。下一步用 `platform_app/backend/session_store.py` 把记录写进 `.agent-course/chat.sqlite3`。`sessions` 表存会话 ID，`turns` 表存带会话 ID 的问题和回答。服务按 `session_id` 查历史，网页的本地存储仅记住选中的 ID。聊天记录来自 SQLite。
 
 这一步碰到过 `ThreadingHTTPServer` 没有 `store` 的报错。原因是把初始化写在了 `serve_forever()` 之后。服务开始收请求前，数据库和配置对象都要准备好。最终用两个会话分别计算 `10-3` 和 `8+1`，切换及刷新后仍各自显示 `7` 和 `9`。
 

@@ -29,7 +29,7 @@ Agent > 结果是 14。
 
 `platform_app/__main__.py` 用 `input()` 读取文字，把每次输入交给 `agent.run(prompt)`。默认构建的是 `CalculatorDemo`，它用固定规则识别算式并生成 `ToolCall`。这让初次调试可以集中在协议和执行路径，无需等待模型下载或推理。终端循环每次以一个新任务运行，同一任务内的调用与观察共享上下文。
 
-打开 `platform_app/agent.py`，在 `create_agent()` 中找到计算器的注册。`Tool` 同时描述模型看到的 JSON 参数和 Python 实际调用的函数。
+打开 `platform_app/backend/agent.py`，在 `create_agent()` 中找到计算器的注册。`Tool` 同时描述模型看到的 JSON 参数和 Python 实际调用的函数。
 
 ```python
 calculator = Tool(
@@ -98,7 +98,7 @@ CPU 推理遇到超时时，先确认 `/v1/models` 能应答，再用短提示�
 
 ## 三、把工具权限放在宿主 Airlock
 
-为什么 `calculate` 可以直接执行，`open_baidu` 却应经过人工审批？它们使用同一个工具协议，但打开宿主默认浏览器会改变用户的桌面状态。`platform_app/airlock.py` 把这个选择集中到工具白名单与策略表。
+为什么 `calculate` 可以直接执行，`open_baidu` 却应经过人工审批？它们使用同一个工具协议，但打开宿主默认浏览器会改变用户的桌面状态。`platform_app/backend/airlock.py` 把这个选择集中到工具白名单与策略表。
 
 ```python
 POLICY = {
@@ -108,7 +108,7 @@ POLICY = {
 }
 ```
 
-在 `agent.py` 中，`create_agent()` 把 `make_dispatch(dispatch or direct_dispatch)` 传给 Harness。工具先通过参数校验，再由 Airlock 读取策略。缺失策略默认取 `deny`。`ask` 在终端读取当前用户的决定，只有输入 `yes` 才进入执行函数。`--trace` 会换用负责打印的执行函数，该函数仍由 Airlock 调用，所以打开跟踪不会绕过审批。
+在 `platform_app/backend/agent.py` 中，`create_agent()` 把 `make_dispatch(dispatch or direct_dispatch)` 传给 Harness。工具先通过参数校验，再由 Airlock 读取策略。缺失策略默认取 `deny`。`ask` 在终端读取当前用户的决定，只有输入 `yes` 才进入执行函数。`--trace` 会换用负责打印的执行函数，该函数仍由 Airlock 调用，所以打开跟踪不会绕过审批。
 
 打开两个对照任务。当前终端浏览器工具只会请求打开固定的百度首页，命令和工具参数都没有可编辑的网址字段。
 
@@ -130,7 +130,7 @@ Get-Content -LiteralPath '.agent_runtime/platform.jsonl' -Encoding UTF8 -Tail 12
 
 ## 四、将临时便笺放进独立子进程
 
-桌面浏览器由宿主打开。便笺需要的是一个有限的文件写入环境，适合作为独立执行器的第一个任务。`platform_app/worker.py` 只从标准输入接收文本，写到当前目录的 `note.txt`，再读出并打印。文件名由课程代码写死，工具参数里只有 `text`。
+桌面浏览器由宿主打开。便笺需要的是一个有限的文件写入环境，适合作为独立执行器的第一个任务。`platform_app/backend/worker.py` 只从标准输入接收文本，写到当前目录的 `note.txt`，再读出并打印。文件名由课程代码写死，工具参数里只有 `text`。
 
 ```python
 import sys
@@ -141,7 +141,7 @@ note.write_text(sys.stdin.read(), encoding="utf-8")
 print(note.read_text(encoding="utf-8"))
 ```
 
-`process_runner.py` 每次创建一个 `TemporaryDirectory`，用解释器的绝对路径启动固定 worker，设置该目录为 `cwd`。`subprocess.run()` 在发送文本后关闭标准输入，worker 的 `sys.stdin.read()` 能读到 EOF。代码以 UTF-8 读写管道，环境只保留存在的 `SystemRoot`，子进程不会从这里继承宿主的模型 Key。五秒超时针对这次子进程通信和等待，超时后 `subprocess.run()` 会清理直接子进程，目录上下文再尝试清理工作区。
+`platform_app/backend/process_runner.py` 每次创建一个 `TemporaryDirectory`，用解释器的绝对路径启动固定 worker，设置该目录为 `cwd`。`subprocess.run()` 在发送文本后关闭标准输入，worker 的 `sys.stdin.read()` 能读到 EOF。代码以 UTF-8 读写管道，环境只保留存在的 `SystemRoot`，子进程不会从这里继承宿主的模型 Key。五秒超时针对这次子进程通信和等待，超时后 `subprocess.run()` 会清理直接子进程，目录上下文再尝试清理工作区。
 
 ```powershell
 py -3.12 -X utf8 -m platform_app.process_runner
@@ -165,7 +165,7 @@ docker build -t personal-agent-lesson-worker:local -f platform_app/Dockerfile pl
 ```dockerfile
 FROM python:3.12-slim
 WORKDIR /work
-COPY worker.py /lesson/worker.py
+COPY backend/worker.py /lesson/worker.py
 USER 65534:65534
 ENTRYPOINT ["python", "-I", "-X", "utf8", "/lesson/worker.py"]
 ```
@@ -174,7 +174,7 @@ ENTRYPOINT ["python", "-I", "-X", "utf8", "/lesson/worker.py"]
 py -3.12 -X utf8 -m platform_app --container --trace
 ```
 
-输入 `记录 容器执行成功`。成功路径会打印 `[执行器] Docker / runc`，工具和 Agent 都应读回该文本。`container_runner.py` 用 `docker create` 建立容器，再把创建结果返回的 ID 传给 `docker start -ai`，附加 stdin/stdout。容器通过 `--network=none` 关闭外部连通，根文件系统只读，`/work` 单独挂载为 16 MiB 的可写 tmpfs。镜像和启动参数都没有宿主文件目录绑定，也没有向容器注入模型密钥的配置。便笺文本通过标准输入跨过宿主与容器边界。
+输入 `记录 容器执行成功`。成功路径会打印 `[执行器] Docker / runc`，工具和 Agent 都应读回该文本。`platform_app/backend/container_runner.py` 用 `docker create` 建立容器，再把创建结果返回的 ID 传给 `docker start -ai`，附加 stdin/stdout。容器通过 `--network=none` 关闭外部连通，根文件系统只读，`/work` 单独挂载为 16 MiB 的可写 tmpfs。镜像和启动参数都没有宿主文件目录绑定，也没有向容器注入模型密钥的配置。便笺文本通过标准输入跨过宿主与容器边界。
 
 ### 同一镜像做两次对照
 

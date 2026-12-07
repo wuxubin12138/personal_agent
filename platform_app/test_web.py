@@ -6,10 +6,11 @@ import unittest
 from contextlib import closing
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.util import find_spec
 from pathlib import Path
 from unittest.mock import patch
 
-from platform_app.session_store import SessionStore
+from platform_app.backend.session_store import SessionStore
 from platform_app.web import create_server
 
 
@@ -19,7 +20,7 @@ class WebModelTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         root = Path(temporary.name)
         self.database = root / "chat.sqlite3"
-        audit = patch("platform_app.airlock.AUDIT_PATH", root / "audit.jsonl")
+        audit = patch("platform_app.backend.airlock.AUDIT_PATH", root / "audit.jsonl")
         audit.start()
         self.addCleanup(audit.stop)
         self.app = self.serve(create_server(SessionStore(self.database), port=0))
@@ -36,11 +37,11 @@ class WebModelTests(unittest.TestCase):
         self.addCleanup(close)
         return server
 
-    def request(self, method, path, data=None, *, same_origin=True):
+    def request(self, method, path, data=None, *, same_origin=True, timeout=5):
         with_headers = {"X-Agent-Request": "1", "Content-Type": "application/json"}
         if not same_origin:
             with_headers["Origin"] = "https://foreign.invalid"
-        connection = HTTPConnection("127.0.0.1", self.app.server_port, timeout=5)
+        connection = HTTPConnection("127.0.0.1", self.app.server_port, timeout=timeout)
         try:
             connection.request(method, path, json.dumps(data) if data is not None else None, with_headers)
             response = connection.getresponse()
@@ -48,12 +49,73 @@ class WebModelTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_workspace_serves_page_and_same_origin_assets(self):
+        assets = (
+            ("/", "text/html", b"/assets/workspace.js"),
+            ("/assets/workspace.js", "text/javascript", b'"/api/chat"'),
+            ("/assets/workspace.css", "text/css", b".composer"),
+        )
+        with closing(HTTPConnection("127.0.0.1", self.app.server_port, timeout=5)) as connection:
+            for url, content_type, marker in assets:
+                with self.subTest(url=url):
+                    connection.request("GET", url)
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(response.headers.get_content_type(), content_type)
+                    self.assertIn(marker, response.read())
+
+    def test_mcp_registration_lists_aliases_without_starting_a_server(self):
+        registry = self.database.parent / "servers.toml"
+        payload = {"name": "inventory-lab", "module": "stage07.mcp_server"}
+        with (patch("platform_app.backend.mcp.client.CONFIG_PATH", registry),
+              patch("platform_app.backend.mcp.client.open_mcp_session",
+                    side_effect=AssertionError("Listing and saving must not start MCP"))):
+            self.assertEqual(self.request("GET", "/api/mcp/servers"), (200, {"servers": []}))
+            self.assertEqual(self.request("POST", "/api/mcp/servers", payload, same_origin=False)[0], 403)
+            self.assertEqual(self.request("POST", "/api/mcp/servers", {**payload, "module": "unknown"})[0], 400)
+            self.assertEqual(self.request("POST", "/api/mcp/servers", payload),
+                             (200, {"servers": ["inventory-lab"]}))
+            self.assertEqual(self.request("GET", "/api/mcp/servers"), (200, {"servers": ["inventory-lab"]}))
+
+    @unittest.skipUnless(find_spec("mcp"), "optional MCP SDK is unavailable")
+    def test_registered_alias_discovery_and_offline_skill_run_through_real_mcp(self):
+        registry = self.database.parent / "servers.toml"
+        skills = self.database.parent / "skills"
+        registry.write_text('[servers.inventory]\nmodule = "stage07.mcp_server"\n', encoding="utf-8")
+        authored = {"name": "stock-check", "description": "核对总库存", "heading": "课后核对",
+                    "instructions": "调用库存工具，将总数以件为单位呈现。"}
+        prompt = '/skill stock-check [["笔记本", 7], ["铅笔", 2]]'
+        with (patch("platform_app.backend.mcp.client.CONFIG_PATH", registry),
+              patch("platform_app.backend.skills.SKILLS_ROOT", skills)):
+            status, _ = self.request("POST", "/api/mcp/servers",
+                                     {"name": "exercise", "module": "stage07.mcp_server"})
+            self.assertEqual(status, 200)
+            self.assertEqual(self.request("POST", "/api/mcp/tools", {"server": "missing"})[0], 400)
+            self.assertEqual(self.request("POST", "/api/mcp/tools", {"server": "exercise"}, timeout=20),
+                             (200, {"server": "exercise", "tools": ["inventory_total"]}))
+            self.assertEqual(self.request("POST", "/api/skills", authored, same_origin=False)[0], 403)
+            status, body = self.request("POST", "/api/skills", authored)
+            self.assertEqual(status, 200)
+            self.assertIn({"name": "stock-check", "description": "核对总库存", "tool": "inventory_total"}, body["skills"])
+            self.assertEqual(self.request("GET", "/api/skills"), (200, body))
+            session = self.request("POST", "/api/sessions")[1]["session_id"]
+            self.assertEqual(self.request("POST", "/api/chat", {"session_id": session, "prompt": prompt}, timeout=20),
+                             (200, {"answer": "课后核对\n库存合计 9 件。"}))
+            self.assertEqual(self.request("GET", f"/api/sessions/{session}")[1]["turns"][-1]["prompt"], prompt)
+        from platform_app.backend.airlock import AUDIT_PATH
+
+        rows = [json.loads(line) for line in AUDIT_PATH.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([(row["event"], row["tool"]) for row in rows],
+                         [("action", "inventory_total"), ("observation", "inventory_total")])
+        self.assertTrue(rows[-1]["ok"])
+        self.assertIn("调用库存工具", (skills / "stock-check" / "SKILL.md").read_text(encoding="utf-8"))
+
     def test_browser_requires_one_approval_for_the_original_session(self):
         session = self.request("POST", "/api/sessions", {})[1]["session_id"]
         other = self.request("POST", "/api/sessions", {})[1]["session_id"]
         chat = {"session_id": session, "prompt": "打开百度"}
 
-        with patch("platform_app.agent.webbrowser.open", return_value=True) as launch:
+        with patch("platform_app.backend.agent.webbrowser.open", return_value=True) as launch:
             status, body = self.request("POST", "/api/chat", chat)
             self.assertEqual(status, 202)
             self.assertEqual(body["pending"]["target_url"], "https://www.baidu.com/")
@@ -78,7 +140,7 @@ class WebModelTests(unittest.TestCase):
         session = self.request("POST", "/api/sessions", {})[1]["session_id"]
         config = {"mode": "live", "base_url": "https://unused.invalid/v1", "model": "offline-approval-test"}
         self.assertEqual(self.request("POST", "/api/model", config)[0], 200)
-        with (patch("platform_app.agent.webbrowser.open") as launch,
+        with (patch("platform_app.backend.agent.webbrowser.open") as launch,
               patch("builtins.input", side_effect=AssertionError("Unexpected terminal approval"))):
             status, body = self.request("POST", "/api/chat", {"session_id": session, "prompt": "请打开百度。"})
             self.assertEqual(status, 202)
@@ -88,7 +150,7 @@ class WebModelTests(unittest.TestCase):
                              (200, {"answer": "已拒绝打开百度。"}))
             launch.assert_not_called()
 
-        from platform_app.airlock import AUDIT_PATH
+        from platform_app.backend.airlock import AUDIT_PATH
 
         rows = [json.loads(line) for line in AUDIT_PATH.read_text(encoding="utf-8").splitlines()]
         self.assertEqual([row["event"] for row in rows], ["action", "approval", "observation"])
@@ -131,7 +193,7 @@ class WebModelTests(unittest.TestCase):
         self.assertEqual(self.request("GET", f"/api/sessions/{session_id}"),
                          (200, {"turns": [{"prompt": "算 6*7", "answer": "模型收到 42。"}]}))
         self.assertEqual(received[0][0:2], ("/v1/chat/completions", "Bearer test-model-key"))
-        self.assertEqual([tool["function"]["name"] for tool in received[0][2]["tools"]], ["calculate"])
+        self.assertEqual([tool["function"]["name"] for tool in received[0][2]["tools"]], ["calculate", "inventory_total"])
         self.assertEqual(json.loads(received[1][2]["messages"][-1]["content"])["value"], 42)
 
     def test_new_endpoint_does_not_inherit_the_old_key(self):

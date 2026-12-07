@@ -10,6 +10,7 @@ POLICY = {
     "calculate": "allow",
     "open_baidu": "ask",
     "write_note": "allow",
+    "inventory_total": "allow",
 }
 
 

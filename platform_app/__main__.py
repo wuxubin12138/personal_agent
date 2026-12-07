@@ -3,10 +3,11 @@ import json
 from math import isfinite
 
 from lesson_cli import configured_model
-from platform_app.agent import create_agent
 from runtime_core import direct_dispatch
-from platform_app.container_runner import run_container_worker
-from platform_app.process_runner import run_worker
+
+from .backend.agent import create_agent
+from .backend.container_runner import run_container_worker
+from .backend.process_runner import run_worker
 
 
 def show_tool_call(tool, call, arguments):

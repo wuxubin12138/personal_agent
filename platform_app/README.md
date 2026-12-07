@@ -1,6 +1,33 @@
 # 从终端 Agent 到本地 Web Agent 平台
 
-整个课程在同一个 `platform_app` 目录里搭建。`agent.py` 提供 Agent 入口，第一课由终端调用，网页接通后由 Web API 调用。每课都用上一课已经通过的功能做回归，再亲手增加一个能力。
+整个课程在同一个 `platform_app` 目录里搭建。`backend/agent.py` 提供 Agent 入口，第一课由终端调用，网页接通后由 Web API 调用。每课都用上一课已经通过的功能做回归，再亲手增加一个能力。
+
+## 目录概览
+
+```text
+platform_app/
+├── __main__.py、web.py、process_runner.py   终端、Web 和子进程演示入口
+├── backend/                               请求处理、Agent、会话和执行器
+│   └── mcp/、skills/                       MCP 注册及连接、技能加载及执行
+├── frontend/                              页面模板与静态资源
+│   ├── index.html
+│   └── static/                            workspace.css 与 workspace.js
+├── Dockerfile                             便笺工具镜像定义
+└── test_agent.py、test_web.py                终端和 Web 回归测试
+```
+
+项目根目录的 `runtime_core.py` 由各阶段共用。MCP 别名保存到 `mcp_servers.toml`，技能定义保存到 `skills/<名称>/SKILL.md`。
+
+## MCP 与 Skill 续篇
+
+在项目根目录安装 `stage07/requirements.txt` 中的 MCP SDK，重启 Web 工作台后，可以用侧栏的「MCP 工具」注册课程服务、查看工具，也可用「技能」编写并保存本地 `SKILL.md`。
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r stage07/requirements.txt
+.\.venv\Scripts\python.exe -X utf8 -m platform_app.web --port 8878
+```
+
+离线模式可在聊天中发送 `/inventory [["笔记本",7],["铅笔",2]]`，或发送 `/skill inventory-report [["笔记本",7],["铅笔",2]]` 生成带标题的报告。两条指令都调用真实本地 MCP。 [第 06–08 篇](../docs/csdn-series/README.md)
 
 ## 现在运行工作台
 
@@ -12,13 +39,13 @@
 
 | 模块 | 职责 |
 | --- | --- |
-| `index.html`、`static/` | 聊天工作台、会话切换、模型设置和审批交互 |
-| `web.py` | 本地 HTTP 路由、请求验证、错误响应和静态资源 |
-| `service.py` | 会话读写、模型调用和审批流程，对同一会话的写请求做互斥 |
-| `agent.py`、`runtime_core.py` | 工具注册、模型适配和结果回填 |
-| `airlock.py`、`browser_approval.py` | 工具策略、人工决定和审计 |
-| `session_store.py`、`model_settings.py` | SQLite 会话及待审请求、进程内模型配置 |
-| `process_runner.py`、`container_runner.py` | 终端便笺工具的本地进程和 Docker `runc` 执行器 |
+| `frontend/index.html`、`frontend/static/` | 聊天工作台、会话切换、模型设置和审批交互 |
+| `web.py`、`backend/api.py` | Web 服务入口，以及 HTTP 路由、请求验证、错误响应和静态资源 |
+| `backend/service.py` | 会话读写、模型调用和审批流程，对同一会话的写请求做互斥 |
+| `backend/agent.py`、项目根目录 `runtime_core.py` | 工具注册、模型适配和结果回填 |
+| `backend/airlock.py`、`backend/browser_approval.py` | 工具策略、人工决定和审计 |
+| `backend/session_store.py`、`backend/model_settings.py` | SQLite 会话及待审请求、进程内模型配置 |
+| `backend/process_runner.py`、`backend/container_runner.py` | 终端便笺工具的本地进程和 Docker `runc` 执行器 |
 
 ## 课程路线
 
@@ -40,7 +67,7 @@
 
 ### 2. 看工具如何注册
 
-打开 `platform_app/agent.py` 的 `create_agent()`。`Tool` 声明可调用的名称、参数和实际执行的函数。`handler=calculate` 把模型看到的工具名与 Python 实现连接起来。模型替身的 `complete()` 从你输入的「请计算」指令提取算式，并返回一个带参数的 `ToolCall`。工具结果回填后，它再次被调用，读取结果并回答。
+打开 `platform_app/backend/agent.py` 的 `create_agent()`。`Tool` 声明可调用的名称、参数和实际执行的函数。`handler=calculate` 把模型看到的工具名与 Python 实现连接起来。模型替身的 `complete()` 从你输入的「请计算」指令提取算式，并返回一个带参数的 `ToolCall`。工具结果回填后，它再次被调用，读取结果并回答。
 
 ### 3. 看循环如何联通这两端
 
@@ -56,7 +83,7 @@ py -3.12 -X utf8 -m platform_app --trace
 
 依次输入 `请计算 2 + 3 * 4`、`请计算 10 - 3`。`--trace` 会打印每次的工具名、参数和返回值，然后才显示 Agent 的回复。输入 `/exit` 退出。
 
-接着在 `agent.py` 的 `create_agent()` 正上方亲手写一个包装函数。它仍调用现有安全计算器，同时把结果转换成字符串并加上单位。
+接着在 `platform_app/backend/agent.py` 的 `create_agent()` 正上方亲手写一个包装函数。它仍调用现有安全计算器，同时把结果转换成字符串并加上单位。
 
 ```python
 def calculate_points(expression: str) -> str:
@@ -95,7 +122,7 @@ py -3.12 -X utf8 -m platform_app --live --trace --model-timeout 180
 
 在「模型设置」选择「兼容 API」，填写基础地址 `http://127.0.0.1:11434/v1` 和模型 ID `qwen3:4b`，本机 Ollama 默认可以留空 Key。远程兼容服务使用提供商的 HTTPS 基础 URL，并在需要时填写 Key。保存后发送 `用一句话解释什么是 Agent。 /no_think`。再试一次需要计算器的请求。
 
-网页通过 `POST /api/model` 发送设置。`model_settings.py` 保存本次进程的模型配置，切换基础地址时旧 Key 不会转发到新地址。刷新网页会保留配置，重启服务会恢复离线模式。兼容 API 模式下，`service.py` 会把当前会话最近的完整问答连同新消息送给所选模型，上限为 12 轮和 16,000 个字符。普通模型问答可以调用计算器，打开百度通过专门的网页审批流程执行。
+网页通过 `POST /api/model` 发送设置。`backend/model_settings.py` 保存本次进程的模型配置，切换基础地址时旧 Key 不会转发到新地址。刷新网页会保留配置，重启服务会恢复离线模式。兼容 API 模式下，`backend/service.py` 会把当前会话最近的完整问答连同新消息送给所选模型，上限为 12 轮和 16,000 个字符。普通模型问答可以调用计算器，打开百度通过专门的网页审批流程执行。
 
 ## 第 7 课第二步 · 在网页批准打开百度
 

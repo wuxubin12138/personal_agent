@@ -24,6 +24,14 @@
         <p class="rail-empty" id="session-note">正在加载…</p>
       </section>
       <div class="rail-footer">
+        <button class="settings-launch" id="list-mcp" type="button" aria-haspopup="dialog">
+          <span class="settings-symbol" aria-hidden="true">⌘</span>
+          <span>MCP 工具</span><span class="chevron" aria-hidden="true">›</span>
+        </button>
+        <button class="settings-launch" id="open-skills" type="button" aria-haspopup="dialog">
+          <span class="settings-symbol" aria-hidden="true">◇</span>
+          <span>技能</span><span class="chevron" aria-hidden="true">›</span>
+        </button>
         <button class="settings-launch" id="open-settings" type="button" aria-haspopup="dialog">
           <span class="settings-symbol" aria-hidden="true">⚙</span>
           <span>模型设置<small id="footer-mode">正在读取</small></span>
@@ -122,6 +130,66 @@
       </fieldset>
       <p class="status-line settings-feedback" id="model-feedback" role="status"></p>
     </form>
+  </dialog>
+
+  <dialog class="settings-dialog" id="mcp-dialog" aria-labelledby="mcp-title">
+    <div class="dialog-heading">
+      <div><h2 id="mcp-title">MCP 工具</h2><p>注册课程服务，查看该服务提供的工具。</p></div>
+      <button class="close-button" id="close-mcp" type="button" aria-label="关闭 MCP 工具">×</button>
+    </div>
+    <form id="mcp-form" autocomplete="off">
+      <fieldset class="settings-fields" id="mcp-fields" disabled>
+        <legend class="sr-only">注册服务</legend>
+        <div class="field"><label for="mcp-alias">服务别名</label>
+          <input id="mcp-alias" type="text" placeholder="例如 inventory-lab" aria-describedby="mcp-alias-help" autocapitalize="none" spellcheck="false" required>
+          <p class="field-hint" id="mcp-alias-help">使用简短的英文别名，单词之间可用连字符。</p>
+        </div>
+        <div class="field"><label for="mcp-module">本地服务</label>
+          <select id="mcp-module"><option value="stage07.mcp_server">课程 MCP 示例服务</option></select>
+        </div>
+        <div class="dialog-actions"><button class="button button-solid" id="register-mcp" type="submit">注册服务</button></div>
+      </fieldset>
+    </form>
+    <div class="field extension-section">
+      <label for="mcp-server">已注册服务</label>
+      <div class="extension-actions">
+        <select id="mcp-server" disabled></select>
+        <button class="button button-secondary" id="inspect-mcp" type="button" disabled>查看工具</button>
+      </div>
+      <ul class="tool-list" id="mcp-tools" aria-label="工具名称" hidden></ul>
+    </div>
+    <p class="status-line settings-feedback" id="mcp-feedback" role="status"></p>
+  </dialog>
+
+  <dialog class="settings-dialog" id="skills-dialog" aria-labelledby="skills-title">
+    <div class="dialog-heading">
+      <div><h2 id="skills-title">技能</h2><p>选择技能填入指令，再到输入框填写参数并发送。</p></div>
+      <button class="close-button" id="close-skills" type="button" aria-label="关闭技能">×</button>
+    </div>
+    <ul class="skill-list" id="skill-list" aria-label="可用技能"></ul>
+    <p class="status-line settings-feedback" id="skills-feedback" role="status"></p>
+    <details class="extension-section" id="skill-authoring">
+      <summary>编写或更新技能</summary>
+      <form id="skill-form" autocomplete="off">
+        <fieldset class="settings-fields" id="skill-fields" disabled>
+          <legend class="sr-only">技能内容</legend>
+          <p class="field-hint">此练习使用固定工具 <code>inventory_total</code>。填写一个已有名称可更新对应技能。</p>
+          <div class="field"><label for="skill-name">技能名称</label>
+            <input id="skill-name" type="text" placeholder="例如 weekly-inventory" maxlength="64" autocapitalize="none" spellcheck="false" required>
+          </div>
+          <div class="field"><label for="skill-description">描述</label>
+            <input id="skill-description" type="text" placeholder="概括技能用途" maxlength="300" required>
+          </div>
+          <div class="field"><label for="skill-heading">报告标题</label>
+            <input id="skill-heading" type="text" placeholder="例如 每周库存汇总" maxlength="80" required>
+          </div>
+          <div class="field"><label for="skill-instructions">操作说明</label>
+            <textarea id="skill-instructions" rows="3" placeholder="填写给读者看的操作说明" required></textarea>
+          </div>
+          <div class="dialog-actions"><button class="button button-solid" id="save-skill" type="submit">保存技能</button></div>
+        </fieldset>
+      </form>
+    </details>
   </dialog>
 </body>
 </html>

@@ -2,9 +2,10 @@
 
 import re
 
-from platform_app.agent import BAIDU_DESCRIPTION, BAIDU_URL, browser_tool
-from platform_app.airlock import POLICY, finish_dispatch, record
 from runtime_core import ToolCall, direct_dispatch
+
+from .agent import BAIDU_DESCRIPTION, BAIDU_URL, browser_tool
+from .airlock import POLICY, finish_dispatch, record
 
 
 def is_browser_request(prompt):

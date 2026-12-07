@@ -126,13 +126,30 @@ fieldset { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 .settings-fields { display: grid; gap: 14px; padding-top: 16px; }
 .field { display: grid; gap: 6px; font-size: 13px; }
 .field > label, .field-heading > label { font-weight: 650; }
-.field > input, .field > select { width: 100%; min-height: 38px; padding: 7px 9px; border: 1px solid #cbd7cb; border-radius: 7px; color: var(--ink); background: #fff; }
+.field > input, .field > select, .field > textarea { width: 100%; min-height: 38px; padding: 7px 9px; border: 1px solid #cbd7cb; border-radius: 7px; color: var(--ink); background: #fff; }
+.field > textarea { resize: vertical; }
 .field-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .key-status { color: var(--teal); font-size: 11px; }
 .field-hint { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.55; }
 .field-hint input { vertical-align: middle; accent-color: var(--teal); }
 .dialog-actions { display: flex; justify-content: flex-end; }
 .settings-feedback:not(:empty) { margin: 11px 0 0; }
+.extension-section { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.extension-section > summary { cursor: pointer; color: var(--teal); font-size: 14px; font-weight: 650; }
+.extension-section > summary:focus-visible { outline: 2px solid #287b66; outline-offset: 3px; }
+.extension-actions { display: flex; align-items: stretch; gap: 8px; }
+.extension-actions select { flex: 1; min-width: 0; min-height: 38px; padding: 7px 9px; border: 1px solid #cbd7cb; border-radius: 7px; color: var(--ink); background: #fff; }
+.button-secondary { color: var(--teal); border-color: #b4cabc; background: #edf3ea; }
+.button-secondary:hover:not(:disabled) { background: #dfece0; }
+.tool-list, .skill-list { display: grid; gap: 8px; margin: 4px 0 0; padding: 0; list-style: none; }
+.tool-list li { padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: #f3f6f0; overflow-wrap: anywhere; }
+.skill-list:not(:empty) { margin-top: 14px; }
+.skill-card { display: grid; gap: 7px; padding: 12px; border: 1px solid var(--line); border-radius: 9px; overflow-wrap: anywhere; }
+.skill-card h3, .skill-card p { margin: 0; }
+.skill-card h3 { font-size: 15px; }
+.skill-card p { color: var(--muted); font-size: 13px; line-height: 1.55; }
+.skill-card button { justify-self: start; max-width: 100%; white-space: normal; }
+.skill-tool { font-family: ui-monospace, Consolas, monospace; }
 
 @media (max-width: 680px) {
   .shell { grid-template-columns: minmax(0, 1fr); }

@@ -1,11 +1,15 @@
 """Use cases shared by the local Web workspace, independent of HTTP."""
 
+import asyncio
 from contextlib import contextmanager
 from threading import Lock
 
-from platform_app.agent import create_agent
-from platform_app.airlock import POLICY
-from platform_app.browser_approval import is_browser_request, public_pending, resolve_approval, start_approval
+from .agent import create_agent
+from .airlock import POLICY
+from .browser_approval import is_browser_request, public_pending, resolve_approval, start_approval
+from .mcp.client import list_registered_servers, list_tool_names, load_server_module, register_server
+from .skills import list_skills, load_skill, save_skill
+from .skills.execution import run_skill
 
 
 class WorkspaceError(Exception):
@@ -43,6 +47,62 @@ class WorkspaceService:
     def _require_session(self, session_id):
         if not self.store.has_session(session_id):
             raise WorkspaceError("not_found", "session_not_found")
+
+    def list_mcp_servers(self):
+        try:
+            return {"servers": list_registered_servers()}
+        except (OSError, ValueError):
+            raise WorkspaceError("invalid", "MCP 注册配置无法读取。") from None
+
+    def register_mcp_server(self, name, module):
+        try:
+            register_server(name, module)
+        except ValueError as error:
+            raise WorkspaceError("invalid", str(error)) from None
+        except OSError:
+            raise WorkspaceError("upstream", "MCP 注册配置无法保存。") from None
+        return self.list_mcp_servers()
+
+    def list_mcp_tools(self, server="inventory"):
+        try:
+            load_server_module(server)
+        except ValueError as error:
+            raise WorkspaceError("invalid", str(error)) from None
+        except OSError:
+            raise WorkspaceError("upstream", "MCP 注册配置无法读取。") from None
+        try:
+            tools = asyncio.run(list_tool_names(server))
+        except Exception:
+            raise WorkspaceError("upstream", "MCP 服务连接失败，请检查配置和依赖。") from None
+        return {"server": server, "tools": tools}
+
+    def get_skills(self):
+        try:
+            return {"skills": list_skills()}
+        except ValueError as error:
+            raise WorkspaceError("invalid", str(error)) from None
+        except OSError:
+            raise WorkspaceError("upstream", "技能目录无法读取。") from None
+
+    def update_skill(self, data):
+        try:
+            save_skill(data.get("name"), data.get("description"), data.get("heading"), data.get("instructions"))
+        except ValueError as error:
+            raise WorkspaceError("invalid", str(error)) from None
+        except OSError:
+            raise WorkspaceError("upstream", "技能文件无法保存。") from None
+        return self.get_skills()
+
+    def _run_skill(self, prompt, model):
+        parts = prompt.split(maxsplit=2)
+        if len(parts) != 3:
+            return '请输入 /skill inventory-report [["笔记本", 7], ["铅笔", 2]]'
+        _, name, task = parts
+        try:
+            skill = load_skill(name)
+        except ValueError as error:
+            return str(error)
+        return run_skill(skill, task, model)
 
     def get_model(self):
         return self.model_settings.snapshot().public()
@@ -92,12 +152,13 @@ class WorkspaceService:
 
             try:
                 model = self.model_settings.snapshot().create_model()
-                # Only the calculator is exposed to the model in Web chat.
-                agent = create_agent(model, enabled_tools={"calculate"})
-                if model is None or session_id is None:
-                    answer = agent.run(prompt)
+                command = prompt.split(maxsplit=1)[0]
+                if command == "/skill":
+                    answer = self._run_skill(prompt, model)
                 else:
-                    answer = agent.run(prompt, history=self._model_history(session_id))
+                    agent = create_agent(model, enabled_tools={"calculate", "inventory_total"})
+                    history = self._model_history(session_id) if model is not None and session_id is not None else ()
+                    answer = agent.run(prompt, history=history)
                 answer.encode("utf-8")
             except (OSError, RuntimeError, ValueError):
                 raise WorkspaceError("upstream", "模型或工具执行失败，请检查模型服务、URL 和模型 ID。") from None
