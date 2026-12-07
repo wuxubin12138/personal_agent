@@ -19,7 +19,11 @@ def main():
     except ModuleNotFoundError as exc:
         if exc.name != "playwright":
             raise
-        parser.exit(2, "请先安装 Playwright，再安装 Chromium。参见 stage03/README.md。\n")
+        parser.exit(
+            2,
+            "请运行 python -m pip install -r stage03/requirements.txt，"
+            "再运行 python -m playwright install chromium。\n",
+        )
     except (OSError, RuntimeError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
     print(answer)

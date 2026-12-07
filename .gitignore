@@ -6,4 +6,6 @@ __pycache__/
 .env
 /.idea/
 /stage00/my_practice.py
-/docs/本地Agent-教程与源码.zip
+/docs/
+/platform_app/README.md
+/stage0[0-7]/README.md
