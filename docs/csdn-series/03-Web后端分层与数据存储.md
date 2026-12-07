@@ -4,7 +4,7 @@
 
 这一篇继续在同一个 `platform_app` 工程上接线。示例使用 Python 3.11 及以上版本的标准库，命令以 Windows PowerShell 和 Python 3.12 为例。
 
-配套源码可从 GitHub 或 GitLab 克隆，克隆后进入 `personal_agent` 目录。 [GitHub 仓库](https://github.com/wuxubin12138/personal_agent.git) · [GitLab 仓库](https://gitlab.aistreamrpa.com/wuxubin/personal_agent.git)
+配套源码可从 GitHub 或 Gitee 克隆，克隆后进入 `personal_agent` 目录。 [GitHub 仓库](https://github.com/wuxubin12138/personal_agent.git) · [Gitee 仓库](https://gitee.com/wu-xubin/personal_agent.git)
 
 ## 从终端调用换成 HTTP 请求
 

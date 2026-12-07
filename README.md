@@ -13,10 +13,10 @@ git clone https://github.com/wuxubin12138/personal_agent.git
 cd personal_agent
 ```
 
-也可以使用 GitLab 地址。 [GitLab 仓库](https://gitlab.aistreamrpa.com/wuxubin/personal_agent.git)
+也可以使用 Gitee 地址。 [Gitee 仓库](https://gitee.com/wu-xubin/personal_agent.git)
 
 ```bash
-git clone https://gitlab.aistreamrpa.com/wuxubin/personal_agent.git
+git clone https://gitee.com/wu-xubin/personal_agent.git
 cd personal_agent
 ```
 

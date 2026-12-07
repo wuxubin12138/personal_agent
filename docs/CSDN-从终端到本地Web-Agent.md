@@ -2,7 +2,7 @@
 
 当前工作台的前后端分层、部署过程和配套图文见[新版 CSDN 系列](csdn-series/README.md)。下文记录早期课堂版本。
 
-配套源码可从 GitHub 或 GitLab 克隆，克隆后进入 `personal_agent` 目录。 [GitHub 仓库](https://github.com/wuxubin12138/personal_agent.git) · [GitLab 仓库](https://gitlab.aistreamrpa.com/wuxubin/personal_agent.git)
+配套源码可从 GitHub 或 Gitee 克隆，克隆后进入 `personal_agent` 目录。 [GitHub 仓库](https://github.com/wuxubin12138/personal_agent.git) · [Gitee 仓库](https://gitee.com/wu-xubin/personal_agent.git)
 
 我给这次练习定了一个能现场验收的目标。打开本地网页，新建一段会话，配置模型地址，问它一个问题。然后在同一个输入框发「打开百度」，由宿主弹出浏览器。浏览器动作要先经过人工审批，结果还要留在原会话里。
 

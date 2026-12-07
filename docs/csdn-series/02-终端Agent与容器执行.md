@@ -4,7 +4,7 @@
 
 本文用 Windows PowerShell 和 Python 3.12 演示，项目支持 Python 3.11 及以上。离线 Agent、审计和子进程使用 Python 标准库，只有真实模型和容器实验分别需要 Ollama 与 Docker 的 Linux 引擎。以下命令都从项目根目录执行。
 
-配套源码可从 GitHub 或 GitLab 克隆，克隆后进入 `personal_agent` 目录。 [GitHub 仓库](https://github.com/wuxubin12138/personal_agent.git) · [GitLab 仓库](https://gitlab.aistreamrpa.com/wuxubin/personal_agent.git)
+配套源码可从 GitHub 或 Gitee 克隆，克隆后进入 `personal_agent` 目录。 [GitHub 仓库](https://github.com/wuxubin12138/personal_agent.git) · [Gitee 仓库](https://gitee.com/wu-xubin/personal_agent.git)
 
 下面是同一个计算工具接到网页后的实际结果。接下来的实验先通过终端观察工具请求、执行和结果回填。
 
